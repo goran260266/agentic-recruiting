@@ -1,0 +1,105 @@
+[project]
+name = "agentic-recruiting"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "andrejeg1966", email = "goran.andrejevic@web.de" }
+]
+requires-python = ">=3.12"
+
+dependencies = [
+    "gradio>=6.12.0",
+    # LLM APIs
+    "tiktoken",
+    "openai>=2.32.0",
+    "python-dotenv>=1.1.1",
+    # LangChain ecosystem
+    "langchain>=1.2.6",
+    "langchain-core>=1.2.7",
+    "langchain-openrouter>=0.2.1",
+    "langchain-openai>=1.1.15",
+    "langchain-community>=0.4.1",
+    "langchain-experimental>=0.3.4",
+    "langchain-anthropic>=1.4.1",
+    "langchain-google-genai>=4.2.2",
+    "langchain-qdrant",
+    "langchain-text-splitters",
+    # google
+    "google-generativeai>=0.8.6",
+    "google-genai>=1.73.1",
+    # LLM observability and evaluation
+    "langfuse",
+    "langsmith",
+    "ragas",
+    # Vector search and RAG
+    "bm25s",
+    "pystemmer",
+    "qdrant-client",
+    # Text processing and document loading
+    "beautifulsoup4",
+    "clean-text",
+    "ftfy",
+    "pymediawiki",
+    "pypdf",
+    "trafilatura",
+    "unidecode",
+    "wikipedia>=1.4.0",
+    # Sparse embeddings for hybrid search
+    "fastembed",
+    # Scientific Python stack
+    "scikit-learn>=1.8.0",
+    "matplotlib>=3.10.8",
+    "typer>=0.24.1",
+    "ipykernel>=7.2.0",
+    "pytest>=9.0.3",
+    "numpy",
+    "pandas",
+    "plotly",
+    "scipy",
+    "seaborn",
+    # Git hooks
+    "nbstripout",
+    # GitHub API (for custom API libraries topic)
+    "PyGithub",
+    #"deepeval>=4.2,<4.3",
+    "deepeval",
+    "deepagents>=0.7",
+    "langgraph-checkpoint-sqlite>=3.1.3",
+    "langgraph-checkpoint-postgres>=3.2.1",
+    "psycopg[binary]>=3.3.9",
+    "pymupdf>=2.2",
+    "imap-tools>=1.17.2",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "mypy>=1.19.0",
+    "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.15.0",
+]
+
+[project.scripts]
+
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pyright]
+extraPaths = ["src", "src/agentic_recruiting"]
+include = ["src", "tests"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "src/agentic_recruiting"]
+testpaths = ["tests"]
+
+[tool.mypy]
+mypy_path = "src:src/agentic_recruiting"
+
+[tool.ruff]
+src = ["src", "src/agentic_recruiting", "tests"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["agentic_recruiting"]
