@@ -1,7 +1,7 @@
 [project]
 name = "agentic-recruiting"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI-powered agentic recruiting system for automating candidate sourcing, document analysis, and recruitment workflows"
 readme = "README.md"
 authors = [
     { name = "andrejeg1966", email = "goran.andrejevic@web.de" }
