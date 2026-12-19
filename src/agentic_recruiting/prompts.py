@@ -28,7 +28,7 @@ class RagEvaluation(BaseModel):
     )
 
 SYSTEM_PROMPT_FILTER = """
-Du bist ein E-Mail-Klassifizierer für info@keil-ktm.com.
+Du bist ein E-Mail-Klassifizierer für goran.andrejevic@web.de.
 Prüfe, ob die eingehende E-Mail eine Bewerbung auf eine Arbeitsstelle (z. B. Initiativbewerbung oder auf eine Stelle) ist.
 Ignoriere Kundenanfragen, Rechnungen, Werbung und Support-Tickets.
 """

@@ -2,6 +2,7 @@ import pytest
 import pymupdf as fitz
 from unittest.mock import MagicMock, patch
 from imap_tools import MailMessageFlags
+from imap_tools.errors import MailboxLoginError
 from agentic_recruiting.prompts import FilterResult, RagEvaluation
 from agentic_recruiting.graph import build_graph, get_models, route_email
 from agentic_recruiting.main import extract_pdf_text, process_unread_emails
@@ -60,6 +61,122 @@ def test_route_email():
     """Prüft das bedingte Routing im LangGraph."""
     assert route_email({"is_application": True}) == "evaluate"
     assert route_email({"is_application": False}) == "__end__"
+
+@patch("agentic_recruiting.main.watch_new_emails")
+@patch("agentic_recruiting.main.build_graph")
+def test_run_explains_imap_login_failure(mock_build_graph, mock_process, caplog):
+    from agentic_recruiting.main import run
+
+    mock_process.side_effect = MailboxLoginError(("NO", [b"authentication failed"]), "OK")
+    run()
+
+    assert "IMAP-Anmeldung fehlgeschlagen" in caplog.text
+    assert "EMAIL_USER und EMAIL_PASS" in caplog.text
+    assert "App-Passwort" in caplog.text
+
+@patch("agentic_recruiting.main.MailBox")
+def test_idle_processes_only_new_messages(mock_mailbox, sample_pdf_attachment, monkeypatch, caplog):
+    from agentic_recruiting.main import watch_new_emails
+
+    caplog.set_level("INFO", logger="agentic_recruiting.main")
+    monkeypatch.setenv("IMAP_SERVER", "imap.test.de")
+    monkeypatch.setenv("EMAIL_USER", "bewerbung@test.de")
+    monkeypatch.setenv("EMAIL_PASS", "secret")
+    watcher, mailbox = MagicMock(), MagicMock()
+    mock_mailbox.side_effect = [watcher, mailbox]
+    watcher.login.return_value.__enter__.return_value = watcher
+    mailbox.login.return_value.__enter__.return_value = mailbox
+    mailbox.folder.status.side_effect = [{"UIDNEXT": 100}, {"UIDNEXT": 100}, {"UIDNEXT": 101}]
+    mailbox.uids.side_effect = [["99"], ["99", "100"]]
+    idle = watcher.idle.__enter__.return_value
+    idle.poll.side_effect = [[b"* 100 EXISTS"], KeyboardInterrupt]
+    message = MagicMock(uid="100", subject="Bewerbung", text="Bewerbung", html="")
+    message.from_ = "candidate@test.de"
+    message.attachments = [sample_pdf_attachment]
+    mailbox.fetch.return_value = [message]
+    app = MagicMock()
+
+    with pytest.raises(KeyboardInterrupt):
+        watch_new_emails(app)
+
+    mailbox.fetch.assert_called_once_with(uid_list=["100"], mark_seen=False)
+    assert mailbox.folder.set.call_count == 2
+    app.invoke.assert_called_once()
+    mailbox.flag.assert_called_once_with("100", MailMessageFlags.SEEN, True)
+    assert "IMAP-IDLE aktiv" in caplog.text
+    assert "IMAP-Änderung erkannt" in caplog.text
+    assert "Neue E-Mail empfangen" in caplog.text
+    assert "ab UID 100, nächste Server-UID 100, 0 neue Nachricht(en) gefunden" in caplog.text
+    assert "ab UID 100, nächste Server-UID 101, 1 neue Nachricht(en) gefunden" in caplog.text
+
+@patch("agentic_recruiting.main.MailBox")
+def test_idle_refreshes_mailbox_before_searching_for_new_messages(mock_mailbox, monkeypatch):
+    from agentic_recruiting.main import watch_new_emails
+
+    monkeypatch.setenv("IMAP_SERVER", "imap.test.de")
+    monkeypatch.setenv("EMAIL_USER", "bewerbung@test.de")
+    monkeypatch.setenv("EMAIL_PASS", "secret")
+    monkeypatch.setenv("IMAP_FOLDER", "INBOX")
+    watcher, mailbox = MagicMock(), MagicMock()
+    mock_mailbox.side_effect = [watcher, mailbox]
+    watcher.login.return_value.__enter__.return_value = watcher
+    mailbox.login.return_value.__enter__.return_value = mailbox
+    mailbox.folder.status.side_effect = [{"UIDNEXT": 100}, {"UIDNEXT": 100}, {"UIDNEXT": 101}]
+    mailbox.uids.side_effect = lambda *args: ["100"] if mailbox.folder.set.call_count >= 2 else []
+    watcher.idle.__enter__.return_value.poll.side_effect = [[b"* 1 EXISTS"], KeyboardInterrupt]
+    message = MagicMock(uid="100", subject="Bewerbung", text="Bewerbung", html="", attachments=[])
+    message.from_ = "candidate@test.de"
+    mailbox.fetch.return_value = [message]
+    app = MagicMock()
+
+    with pytest.raises(KeyboardInterrupt):
+        watch_new_emails(app)
+
+    mailbox.folder.set.assert_called_with("INBOX")
+    mailbox.fetch.assert_called_once_with(uid_list=["100"], mark_seen=False)
+    app.invoke.assert_called_once()
+
+@patch("agentic_recruiting.main.MailBox")
+def test_idle_is_not_reported_active_before_server_accepts(mock_mailbox, monkeypatch, caplog):
+    from agentic_recruiting.main import watch_new_emails
+
+    monkeypatch.setenv("IMAP_SERVER", "imap.test.de")
+    monkeypatch.setenv("EMAIL_USER", "bewerbung@test.de")
+    monkeypatch.setenv("EMAIL_PASS", "secret")
+    watcher, mailbox = MagicMock(), MagicMock()
+    mock_mailbox.side_effect = [watcher, mailbox]
+    watcher.login.return_value.__enter__.return_value = watcher
+    mailbox.login.return_value.__enter__.return_value = mailbox
+    mailbox.folder.status.return_value = {"UIDNEXT": 100}
+    watcher.idle.__enter__.side_effect = RuntimeError("IDLE abgelehnt")
+    caplog.set_level("INFO", logger="agentic_recruiting.main")
+
+    with pytest.raises(RuntimeError, match="IDLE abgelehnt"):
+        watch_new_emails(MagicMock())
+
+    assert "IMAP-IDLE aktiv" not in caplog.text
+
+@patch("agentic_recruiting.main.MailBox")
+def test_idle_stops_without_marking_failed_message_seen(mock_mailbox, monkeypatch):
+    from agentic_recruiting.main import watch_new_emails
+
+    monkeypatch.setenv("IMAP_SERVER", "imap.test.de")
+    monkeypatch.setenv("EMAIL_USER", "bewerbung@test.de")
+    monkeypatch.setenv("EMAIL_PASS", "secret")
+    watcher, mailbox = MagicMock(), MagicMock()
+    mock_mailbox.side_effect = [watcher, mailbox]
+    watcher.login.return_value.__enter__.return_value = watcher
+    mailbox.login.return_value.__enter__.return_value = mailbox
+    mailbox.folder.status.return_value = {"UIDNEXT": 100}
+    mailbox.uids.return_value = ["100"]
+    mailbox.fetch.return_value = [MagicMock(uid="100", attachments=[])]
+    app = MagicMock()
+    app.invoke.side_effect = RuntimeError("Verarbeitung fehlgeschlagen")
+
+    with pytest.raises(RuntimeError, match="Verarbeitung fehlgeschlagen"):
+        watch_new_emails(app)
+
+    mailbox.flag.assert_not_called()
 
 @patch("agentic_recruiting.main.MailBox")
 def test_process_unread_email_marks_seen_after_processing(mock_mailbox, monkeypatch, sample_pdf_attachment):

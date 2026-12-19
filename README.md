@@ -215,7 +215,7 @@ Prüfen Sie mit `git status` vor dem Commit, dass `.venv/` und `.env` nicht in d
 - Einen gültigen OpenRouter-API-Schlüssel als `OPENROUTER_API_KEY` eintragen. Ein OpenAI-API-Schlüssel ist nicht erforderlich. Die Modellaufrufe können Kosten verursachen.
 - Optional `OPENROUTER_FAST_MODEL` für den E-Mail-Filter und `OPENROUTER_MODEL` für die Bewertung setzen. Standard für beide ist `openai/gpt-4o-mini`, abgerechnet über OpenRouter. Die gewählten Modelle müssen dort verfügbar sein und strukturierte Ausgaben unterstützen. `CHAT_PROVIDER` und `CHAT_MODEL` werden von diesem Agenten nicht ausgewertet.
 - Zugangsdaten nicht weitergeben oder in Git einchecken. Bereits offengelegte Passwörter und Schlüssel ändern beziehungsweise widerrufen und erneuern.
-- Möglichst ein separates Testpostfach verwenden: Das Programm verarbeitet **alle ungelesenen E-Mails** im konfigurierten Posteingang und kann echte Nachrichten an HR senden.
+- Möglichst ein separates Testpostfach verwenden: Das Programm prüft neu eintreffende E-Mails im konfigurierten Posteingang und kann echte Nachrichten an HR senden. Es übermittelt Betreff und E-Mail-Text zur Klassifizierung an OpenRouter.
 
 ### IMAP bei WEB.DE prüfen
 
@@ -226,18 +226,15 @@ Prüfen Sie mit `git status` vor dem Commit, dass `.venv/` und `.env` nicht in d
 
 Eine bebilderte Anleitung gibt es in der [WEB.DE-Hilfe](https://hilfe.web.de/pop-imap/einschalten.html).
 
-### Ablauf
+Bei `authentication failed` die Zugangsdaten des empfangenden Postfachs in der `.env` im Projektverzeichnis prüfen:
 
-1. Eine Testbewerbung von `zivozdrav.andrejevic@web.de` an das als `EMAIL_USER` konfigurierte Postfach senden, beispielsweise `goran.andrejevic@web.de`. Als Betreff etwa `Bewerbung als AI Engineer` und als Anhang einen Lebenslauf im PDF-Format verwenden. Für den Test möglichst erfundene Daten und ein PDF mit auswählbarem Text verwenden.
-2. Die Nachricht im Bewerbungspostfach ungelesen lassen.
-3. Im Terminal im Projektverzeichnis den Agenten starten:
+```dotenv
+EMAIL_USER=goran.andrejevic@web.de
+EMAIL_PASS=HIER_APP_PASSWORT_EINTRAGEN
+IMAP_SERVER=imap.web.de
+SMTP_SERVER=smtp.web.de
+```
 
-	```powershell
-	uv run python -m agentic_recruiting.main
-	```
+Das Passwort nicht im Quellcode, im Chat oder in Git veröffentlichen. Bei WEB.DE kann unter **Account verwalten > Login & Sicherheit > App-Passwörter (für externe Apps)** ein [App-Passwort erstellt](https://hilfe.web.de/sicherheit/2fa/anwendungsspezifisches-passwort.html) und als `EMAIL_PASS` verwendet werden. Bereits im Terminal gesetzte Umgebungsvariablen haben Vorrang vor den Werten aus der `.env`; nach Änderungen den Agenten neu starten.
 
-4. Das Programm ruft ungelesene Nachrichten ab, bewertet erkannte Bewerbungen und sendet die Bewertung an die als `HR_RECIPIENT` konfigurierte Adresse, beispielsweise `vidosava.andrejevic@web.de`. Der Fortschritt und eventuelle Fehler erscheinen im Terminal.
-5. Das HR-Postfach einschließlich Spam-Ordner auf die Bewertung prüfen. Das Programm anschließend mit `Strg+C` beenden.
-
-Der Agent prüft das Postfach standardmäßig alle 300 Sekunden. Bei einem Verarbeitungsfehler bleibt die Nachricht ungelesen und wird beim nächsten Durchlauf erneut versucht.
 
